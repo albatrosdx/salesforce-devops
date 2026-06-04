@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <label>Default</label>
+    <protected>false</protected>
+    <values>
+        <field>Slack_Webhook_URL__c</field>
+        <!-- デプロイ後に実際の Slack Incoming Webhook URL に更新してください -->
+        <value xsi:type="xsd:string">https://hooks.slack.com/services/YOUR/WEBHOOK/URL</value>
+    </values>
+</CustomMetadata>

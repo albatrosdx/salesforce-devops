@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Salesforce エラーログ基盤 - アーキテクチャドキュメント</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+      font-size: 15px;
+      line-height: 1.7;
+      color: #1a1a2e;
+      background: #f5f7fa;
+    }
+
+    /* ── Header ── */
+    header {
+      background: linear-gradient(135deg, #0070d2 0%, #005fb2 100%);
+      color: #fff;
+      padding: 48px 40px 40px;
+    }
+    header .badge {
+      display: inline-block;
+      background: rgba(255,255,255,0.2);
+      border: 1px solid rgba(255,255,255,0.4);
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      padding: 2px 10px;
+      margin-bottom: 14px;
+      text-transform: uppercase;
+    }
+    header h1 { font-size: 28px; font-weight: 700; margin-bottom: 8px; }
+    header p  { font-size: 14px; opacity: .85; }
+
+    /* ── Layout ── */
+    .container { max-width: 1040px; margin: 0 auto; padding: 40px 24px 80px; }
+
+    /* ── Section ── */
+    section { margin-bottom: 48px; }
+    section > h2 {
+      font-size: 18px;
+      font-weight: 700;
+      color: #0070d2;
+      border-left: 4px solid #0070d2;
+      padding-left: 12px;
+      margin-bottom: 20px;
+    }
+    section > h3 {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 24px 0 10px;
+      color: #1a1a2e;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.08);
+      padding: 24px 28px;
+      margin-bottom: 16px;
+    }
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .card h4 {
+      font-size: 13px;
+      font-weight: 700;
+      color: #0070d2;
+      margin-bottom: 6px;
+    }
+    .card p { font-size: 13px; color: #444; }
+
+    /* ── Flow diagram ── */
+    .flow {
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.08);
+      padding: 32px 28px;
+      overflow-x: auto;
+    }
+    .flow-row {
+      display: flex;
+      align-items: stretch;
+      gap: 0;
+      margin-bottom: 0;
+    }
+    .flow-box {
+      flex: 1;
+      background: #f0f4ff;
+      border: 2px solid #0070d2;
+      border-radius: 8px;
+      padding: 14px 16px;
+      min-width: 160px;
+    }
+    .flow-box.green  { background: #e6f9f0; border-color: #2e844a; }
+    .flow-box.orange { background: #fff3e0; border-color: #e07000; }
+    .flow-box.purple { background: #f3eeff; border-color: #7526e3; }
+    .flow-box.slack  { background: #f0faf0; border-color: #4a154b; }
+
+    .flow-box .label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      opacity: .6;
+      margin-bottom: 4px;
+    }
+    .flow-box .name  { font-size: 13px; font-weight: 700; }
+    .flow-box .desc  { font-size: 12px; color: #555; margin-top: 4px; }
+
+    .flow-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 8px;
+      color: #666;
+      font-size: 20px;
+    }
+
+    .flow-note {
+      font-size: 11px;
+      color: #888;
+      text-align: center;
+      margin-top: 6px;
+    }
+
+    .flow-vertical {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+      margin: 0 auto;
+      max-width: 720px;
+    }
+    .flow-vertical .flow-row { width: 100%; }
+    .flow-vertical .v-arrow {
+      font-size: 22px;
+      color: #0070d2;
+      line-height: 1;
+      margin: 4px 0;
+    }
+
+    /* ── Table ── */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #fff;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 1px 4px rgba(0,0,0,.08);
+      font-size: 13px;
+    }
+    thead tr { background: #0070d2; color: #fff; }
+    thead th { padding: 11px 16px; text-align: left; font-weight: 600; font-size: 12px; letter-spacing: .04em; }
+    tbody tr:nth-child(even) { background: #f7f9fc; }
+    tbody td { padding: 10px 16px; border-top: 1px solid #e8edf3; vertical-align: top; }
+    tbody td:first-child { font-weight: 600; white-space: nowrap; }
+
+    /* ── Code ── */
+    pre {
+      background: #1e2235;
+      color: #abb2bf;
+      border-radius: 8px;
+      padding: 20px 24px;
+      overflow-x: auto;
+      font-family: "SF Mono", "Fira Code", Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.65;
+    }
+    code { font-family: inherit; }
+    .kw  { color: #c678dd; }
+    .cl  { color: #e5c07b; }
+    .str { color: #98c379; }
+    .cm  { color: #5c6370; font-style: italic; }
+    .fn  { color: #61afef; }
+    .an  { color: #e06c75; }
+
+    /* ── Callout ── */
+    .callout {
+      border-radius: 8px;
+      padding: 16px 20px;
+      margin-top: 16px;
+      font-size: 13px;
+      display: flex;
+      gap: 12px;
+    }
+    .callout.info  { background: #e8f4fd; border-left: 4px solid #0070d2; }
+    .callout.warn  { background: #fff8e6; border-left: 4px solid #e07000; }
+    .callout.success { background: #e6f9f0; border-left: 4px solid #2e844a; }
+    .callout .icon { font-size: 18px; flex-shrink: 0; line-height: 1.4; }
+    .callout p { margin: 0; }
+    .callout strong { display: block; margin-bottom: 2px; }
+
+    /* ── File tree ── */
+    .tree {
+      background: #1e2235;
+      color: #abb2bf;
+      border-radius: 8px;
+      padding: 20px 24px;
+      font-family: "SF Mono", "Fira Code", Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.8;
+    }
+    .tree .dir  { color: #e5c07b; }
+    .tree .file { color: #abb2bf; }
+    .tree .new  { color: #98c379; }
+    .tree .indent { display: inline-block; }
+
+    /* ── Tag ── */
+    .tag {
+      display: inline-block;
+      border-radius: 4px;
+      padding: 1px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .04em;
+    }
+    .tag.apex   { background: #e8f4fd; color: #0070d2; }
+    .tag.meta   { background: #f3eeff; color: #7526e3; }
+    .tag.event  { background: #fff3e0; color: #e07000; }
+    .tag.trigger{ background: #e6f9f0; color: #2e844a; }
+    .tag.test   { background: #fce8e8; color: #c23934; }
+
+    footer {
+      text-align: center;
+      padding: 32px;
+      font-size: 12px;
+      color: #aaa;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="badge">Architecture Document</div>
+  <h1>Salesforce エラーログ基盤</h1>
+  <p>Platform Event × カスタムオブジェクト × Slack Webhook による非同期エラーログ通知システム</p>
+</header>
+
+<div class="container">
+
+  <!-- 1. 概要 -->
+  <section>
+    <h2>1. 概要</h2>
+    <div class="card">
+      <p>
+        Apex コードやフローロジックからログサービスを呼び出すと、<strong>High Volume Platform Event</strong> を発行します。
+        イベントは呼び出し元トランザクションとは独立して処理されるため、呼び出し元がロールバックしてもログは確実に記録されます。<br><br>
+        Platform Event トリガーがログを <strong>Error_Log__c</strong>（カスタムオブジェクト）へ永続化したあと、
+        <strong>Queueable</strong> が Slack の Incoming Webhook へ POST 通知を送ります。
+      </p>
+    </div>
+
+    <div class="callout info">
+      <span class="icon">ℹ️</span>
+      <p>
+        <strong>High Volume Platform Event の特性</strong>
+        呼び出し元のトランザクションが DML エラーでロールバックされても、<code>EventBus.publish()</code> で発行済みのイベントは取り消されません。
+        エラー発生時でも確実にログが残ります。
+      </p>
+    </div>
+  </section>
+
+  <!-- 2. データフロー -->
+  <section>
+    <h2>2. データフロー</h2>
+    <div class="flow">
+      <div class="flow-vertical">
+
+        <div class="flow-row">
+          <div class="flow-box">
+            <div class="label">Caller</div>
+            <div class="name">Apex クラス / フロー</div>
+            <div class="desc">LogService.error() または LogServiceInvocable を呼び出す</div>
+          </div>
+        </div>
+        <div class="v-arrow">↓</div>
+
+        <div class="flow-row">
+          <div class="flow-box orange">
+            <div class="label">Platform Event</div>
+            <div class="name">Error_Log_Event__e</div>
+            <div class="desc">High Volume / 即時発行。呼び出し元と非同期</div>
+          </div>
+        </div>
+        <div class="v-arrow">↓</div>
+
+        <div class="flow-row">
+          <div class="flow-box green">
+            <div class="label">Apex Trigger</div>
+            <div class="name">ErrorLogEventTrigger</div>
+            <div class="desc">① Error_Log__c を insert ② SlackNotificationQueueable をエンキュー</div>
+          </div>
+        </div>
+        <div class="v-arrow">↓</div>
+
+        <div class="flow-row">
+          <div class="flow-box purple">
+            <div class="label">Queueable + AllowsCallouts</div>
+            <div class="name">SlackNotificationQueueable</div>
+            <div class="desc">Error_Log_Setting__mdt.Default の Webhook URL を参照して HTTP POST</div>
+          </div>
+        </div>
+        <div class="v-arrow">↓</div>
+
+        <div class="flow-row">
+          <div class="flow-box slack">
+            <div class="label">External</div>
+            <div class="name">Slack チャンネル</div>
+            <div class="desc">Block Kit フォーマットでエラー詳細を通知</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. コンポーネント詳細 -->
+  <section>
+    <h2>3. コンポーネント詳細</h2>
+
+    <h3>3-1. Platform Event — Error_Log_Event__e</h3>
+    <table>
+      <thead><tr><th>フィールド API 名</th><th>型</th><th>説明</th></tr></thead>
+      <tbody>
+        <tr><td>Class_Name__c</td><td>Text(255)</td><td>エラーが発生したクラス名</td></tr>
+        <tr><td>Method_Name__c</td><td>Text(255)</td><td>エラーが発生したメソッド名</td></tr>
+        <tr><td>User_Id__c</td><td>Text(18)</td><td>実行ユーザーの Salesforce ID（UserInfo.getUserId()）</td></tr>
+        <tr><td>Occurred_At__c</td><td>DateTime</td><td>エラー発生日時（System.now()）</td></tr>
+        <tr><td>Record_Id__c</td><td>Text(18)</td><td>対象レコードの Salesforce ID（任意）</td></tr>
+        <tr><td>Message__c</td><td>LongTextArea(32768)</td><td>例外メッセージ（e.getMessage()）</td></tr>
+        <tr><td>Stack_Trace__c</td><td>LongTextArea(32768)</td><td>スタックトレース（e.getStackTraceString()）</td></tr>
+      </tbody>
+    </table>
+
+    <h3>3-2. カスタムオブジェクト — Error_Log__c</h3>
+    <table>
+      <thead><tr><th>フィールド API 名</th><th>型</th><th>説明</th></tr></thead>
+      <tbody>
+        <tr><td>Name</td><td>AutoNumber (LOG-0000001)</td><td>自動採番の一意識別子</td></tr>
+        <tr><td>Class_Name__c</td><td>Text(255)</td><td>エラーが発生したクラス名</td></tr>
+        <tr><td>Method_Name__c</td><td>Text(255)</td><td>エラーが発生したメソッド名</td></tr>
+        <tr><td>User__c</td><td>Lookup(User)</td><td>実行ユーザーへのリレーション</td></tr>
+        <tr><td>Occurred_At__c</td><td>DateTime</td><td>エラー発生日時</td></tr>
+        <tr><td>Record_Id__c</td><td>Text(18)</td><td>対象レコードの Salesforce ID（任意）</td></tr>
+        <tr><td>Message__c</td><td>LongTextArea(32768)</td><td>例外メッセージ</td></tr>
+        <tr><td>Stack_Trace__c</td><td>LongTextArea(32768)</td><td>スタックトレース</td></tr>
+      </tbody>
+    </table>
+
+    <h3>3-3. カスタムメタデータ型 — Error_Log_Setting__mdt</h3>
+    <table>
+      <thead><tr><th>フィールド API 名</th><th>型</th><th>説明</th></tr></thead>
+      <tbody>
+        <tr><td>Slack_Webhook_URL__c</td><td>Text(500)</td><td>Slack Incoming Webhook URL。DeveloperName=Default のレコードを参照</td></tr>
+      </tbody>
+    </table>
+    <div class="callout warn">
+      <span class="icon">⚠️</span>
+      <p>
+        <strong>デプロイ後の必須作業</strong>
+        <code>Error_Log_Setting__mdt</code> の <strong>Default</strong> レコードにある <code>Slack_Webhook_URL__c</code> を
+        実際の Slack Incoming Webhook URL に更新してください。
+      </p>
+    </div>
+  </section>
+
+  <!-- 4. Apex クラス -->
+  <section>
+    <h2>4. Apex クラス</h2>
+
+    <h3>4-1. LogService — Apex から呼ぶ静的ログサービス</h3>
+    <pre><code><span class="cm">// 例外オブジェクトから自動でメッセージ＆スタックトレースを取得</span>
+<span class="kw">try</span> {
+    someLogic();
+} <span class="kw">catch</span> (Exception e) {
+    <span class="cl">LogService</span>.<span class="fn">error</span>(<span class="str">'MyClass'</span>, <span class="str">'myMethod'</span>, e);           <span class="cm">// recordId 省略可</span>
+    <span class="cl">LogService</span>.<span class="fn">error</span>(<span class="str">'MyClass'</span>, <span class="str">'myMethod'</span>, e, record.Id); <span class="cm">// recordId あり</span>
+}</code></pre>
+
+    <h3>4-2. LogServiceInvocable — フローから呼ぶ InvocableMethod</h3>
+    <div class="card">
+      <p>
+        フロービルダーの「アクション」から <strong>「エラーログを記録」</strong> を選択すると呼び出せます。<br>
+        入力変数：クラス名またはフロー名（必須）、メソッド名またはフロー要素名（必須）、エラーメッセージ（必須）、スタックトレース（任意）、レコードID（任意）
+      </p>
+    </div>
+
+    <h3>4-3. SlackNotificationQueueable — Slack 通知 Queueable</h3>
+    <pre><code><span class="cm">// トリガーから自動でエンキューされる（直接呼び出し不要）</span>
+<span class="cl">System</span>.<span class="fn">enqueueJob</span>(<span class="kw">new</span> <span class="cl">SlackNotificationQueueable</span>(logs));
+
+<span class="cm">// Slack Block Kit メッセージ例</span>
+<span class="cm">// :red_circle: Salesforce Error: LOG-0000001</span>
+<span class="cm">// クラス名    │ メソッド名</span>
+<span class="cm">// 実行ユーザー│ 発生日時（JST）</span>
+<span class="cm">// レコードID</span>
+<span class="cm">// エラーメッセージ</span>
+<span class="cm">// スタックトレース（コードブロック）</span></code></pre>
+
+    <h3>4-4. ErrorLogEventTrigger — Platform Event トリガー</h3>
+    <pre><code><span class="kw">trigger</span> <span class="cl">ErrorLogEventTrigger</span> <span class="kw">on</span> <span class="cl">Error_Log_Event__e</span> (<span class="kw">after insert</span>) {
+    <span class="cm">// ① イベントからログレコードを生成</span>
+    List&lt;<span class="cl">Error_Log__c</span>&gt; logs = <span class="kw">new</span> List&lt;<span class="cl">Error_Log__c</span>&gt;();
+    <span class="kw">for</span> (<span class="cl">Error_Log_Event__e</span> event : Trigger.new) {
+        logs.add(<span class="kw">new</span> <span class="cl">Error_Log__c</span>( ... ));
+    }
+    insert logs;
+
+    <span class="cm">// ② Slack 通知 Queueable をエンキュー</span>
+    <span class="cl">System</span>.<span class="fn">enqueueJob</span>(<span class="kw">new</span> <span class="cl">SlackNotificationQueueable</span>(logs));
+}</code></pre>
+  </section>
+
+  <!-- 5. ファイル構成 -->
+  <section>
+    <h2>5. ファイル構成</h2>
+    <div class="tree">
+      <div><span class="dir">force-app/main/default/</span></div>
+      <div>&nbsp;&nbsp;<span class="dir">objects/</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">Error_Log_Event__e/</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#5c6370;font-style:italic"># Platform Event (HighVolume)</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">Error_Log_Event__e.object-meta.xml</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="dir">fields/</span>&nbsp;&nbsp;<span style="color:#5c6370;font-style:italic"># Class_Name__c / Method_Name__c / User_Id__c</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#5c6370;font-style:italic"># Occurred_At__c / Record_Id__c / Message__c / Stack_Trace__c</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">Error_Log__c/</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#5c6370;font-style:italic"># カスタムオブジェクト</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">Error_Log__c.object-meta.xml</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="dir">fields/</span>&nbsp;&nbsp;<span style="color:#5c6370;font-style:italic"># 上記と同フィールド + User__c (Lookup)</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">Error_Log_Setting__mdt/</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#5c6370;font-style:italic"># カスタムメタデータ型</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">Error_Log_Setting__mdt.object-meta.xml</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="dir">fields/</span>&nbsp;&nbsp;<span style="color:#5c6370;font-style:italic"># Slack_Webhook_URL__c (Text 500)</span></div>
+      <div>&nbsp;&nbsp;<span class="new">customMetadata/</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">Error_Log_Setting.Default.md-meta.xml</span>&nbsp;&nbsp;<span style="color:#5c6370;font-style:italic"># Webhook URL 設定レコード</span></div>
+      <div>&nbsp;&nbsp;<span class="new">remoteSiteSettings/</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">Slack_Webhook.remoteSite-meta.xml</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#5c6370;font-style:italic"># https://hooks.slack.com 許可</span></div>
+      <div>&nbsp;&nbsp;<span class="dir">classes/</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">LogService.cls</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#5c6370;font-style:italic"># Apex 呼び出し用静的メソッド</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">LogServiceInvocable.cls</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#5c6370;font-style:italic"># フロー向け InvocableMethod</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">SlackNotificationQueueable.cls</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#5c6370;font-style:italic"># Slack HTTP 通知 Queueable</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">LogServiceTest.cls</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">LogServiceInvocableTest.cls</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">ErrorLogEventTriggerTest.cls</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">SlackNotificationQueueableTest.cls</span></div>
+      <div>&nbsp;&nbsp;<span class="dir">triggers/</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">ErrorLogEventTrigger.trigger</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#5c6370;font-style:italic"># Platform Event after insert</span></div>
+    </div>
+    <div class="callout success" style="margin-top:12px">
+      <span class="icon">✅</span>
+      <p><strong>緑色のファイルが今回新規作成したファイルです。</strong></p>
+    </div>
+  </section>
+
+  <!-- 6. デプロイ手順 -->
+  <section>
+    <h2>6. デプロイ手順</h2>
+
+    <h3>Step 1 — スクラッチ org 作成（開発時）</h3>
+    <pre><code>sf org create scratch \
+  --definition-file config/project-scratch-def.json \
+  --set-default \
+  --duration-days 30</code></pre>
+
+    <h3>Step 2 — ソースをデプロイ</h3>
+    <pre><code><span class="cm"># manifest を使ったデプロイ（本番/本番サンドボックス向け）</span>
+sf project deploy start --manifest manifest/package.xml
+
+<span class="cm"># または scratch org へのプッシュ</span>
+sf project deploy start</code></pre>
+
+    <h3>Step 3 — Slack Webhook URL を設定</h3>
+    <div class="card">
+      <p>
+        Salesforce の <strong>[設定] → [カスタムメタデータ型] → Error Log Setting → Default</strong> を開き、
+        <code>Slack_Webhook_URL__c</code> に Slack Incoming Webhook URL を貼り付けて保存してください。<br>
+        または <code>customMetadata/Error_Log_Setting.Default.md-meta.xml</code> を直接編集して再デプロイします。
+      </p>
+    </div>
+
+    <h3>Step 4 — Apex テスト実行</h3>
+    <pre><code>sf apex run test \
+  --test-level RunLocalTests \
+  --result-format human \
+  --synchronous</code></pre>
+
+    <div class="callout info">
+      <span class="icon">ℹ️</span>
+      <p>
+        <strong>テストカバレッジの対象クラス</strong><br>
+        LogServiceTest・LogServiceInvocableTest・ErrorLogEventTriggerTest・SlackNotificationQueueableTest の
+        4クラスが本基盤のすべてのクラス・トリガーをカバーします。
+        SlackNotificationQueueableTest は HttpCalloutMock を使用するため、実際の Slack へは通信しません。
+      </p>
+    </div>
+  </section>
+
+  <!-- 7. Slack 通知サンプル -->
+  <section>
+    <h2>7. Slack 通知イメージ</h2>
+    <div class="card" style="background:#1a1a1a; color:#fff; font-family: monospace; font-size:13px; border-left: 4px solid #e01e5a;">
+      <div style="color:#e01e5a; font-weight:700; font-size:15px; margin-bottom:12px;">🔴 Salesforce Error: LOG-0000001</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px 24px; margin-bottom:12px;">
+        <div><div style="color:#aaa; font-size:11px;">クラス名</div><div>AccountService</div></div>
+        <div><div style="color:#aaa; font-size:11px;">メソッド名</div><div>createAccount</div></div>
+        <div><div style="color:#aaa; font-size:11px;">実行ユーザー</div><div>山田 太郎 (yamada@example.com)</div></div>
+        <div><div style="color:#aaa; font-size:11px;">発生日時（JST）</div><div>2026-06-04 14:32:01</div></div>
+        <div><div style="color:#aaa; font-size:11px;">レコードID</div><div>0010000000ABCDE</div></div>
+      </div>
+      <div style="margin-bottom:8px;">
+        <div style="color:#aaa; font-size:11px; margin-bottom:4px;">エラーメッセージ</div>
+        <div>System.NullPointerException: Attempt to de-reference a null object</div>
+      </div>
+      <div>
+        <div style="color:#aaa; font-size:11px; margin-bottom:4px;">スタックトレース</div>
+        <div style="background:#111; padding:8px; border-radius:4px; color:#8fbc8f;">
+          Class.AccountService.createAccount: line 42, column 1<br>
+          Class.AccountServiceTest.testCreate: line 18, column 1
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. 設計上の注意事項 -->
+  <section>
+    <h2>8. 設計上の注意事項</h2>
+    <div class="card-grid">
+      <div class="card">
+        <h4>ガバナーリミット（Queueable）</h4>
+        <p>
+          1 回のトリガー実行で <code>System.enqueueJob()</code> は 1 回のみ呼び出されます。
+          バッチ内で 100 件超のイベントが発生した場合、1 つの Queueable 内で最大 100 件の
+          HTTP callout が実行されます（Salesforce の上限に収まります）。
+        </p>
+      </div>
+      <div class="card">
+        <h4>Platform Event の再試行</h4>
+        <p>
+          High Volume Platform Event トリガーが例外で失敗した場合、
+          Salesforce は自動でリトライします。
+          トリガー内で insert が成功したにもかかわらず Queueable のエンキューが失敗すると
+          Slack 通知が欠損する可能性があります。
+        </p>
+      </div>
+      <div class="card">
+        <h4>Slack URL の管理</h4>
+        <p>
+          Webhook URL はカスタムメタデータ型（<code>Error_Log_Setting__mdt</code>）に格納されるため、
+          コード変更なしにデプロイ・切り替えが可能です。
+          本番・サンドボックス別の URL は環境ごとにレコードを管理してください。
+        </p>
+      </div>
+      <div class="card">
+        <h4>フローからの呼び出し</h4>
+        <p>
+          フロービルダーでエラーハンドリングを行う場合、
+          Fault パスに「アクション」を追加して <strong>「エラーログを記録」</strong> を選択します。
+          スタックトレースはフロー固有の情報（フロー名・要素名）を手動で入力してください。
+        </p>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<footer>
+  Salesforce DevOps Project &mdash; Error Log Architecture &mdash; 2026
+</footer>
+
+</body>
+</html>

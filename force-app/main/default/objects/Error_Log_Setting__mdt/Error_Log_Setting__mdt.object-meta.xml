@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Error Log サービスの設定（Slack Webhook URL など）を保持するカスタムメタデータ型</description>
+    <label>Error Log Setting</label>
+    <pluralLabel>Error Log Settings</pluralLabel>
+    <visibility>Public</visibility>
+</CustomObject>
